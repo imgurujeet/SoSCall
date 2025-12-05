@@ -5,9 +5,3 @@ data class EmergencyContacts(
     val phone: String
 )
 
-val contacts = mutableListOf(
-    EmergencyContacts("","") ,
-    EmergencyContacts("","") ,
-    EmergencyContacts("","") ,
-    EmergencyContacts("","") ,
-)
