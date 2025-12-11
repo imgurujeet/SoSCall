@@ -5,8 +5,12 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,10 +40,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,14 +54,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
-import com.imgurujeet.soscall.data.EmergencyContacts
 import com.imgurujeet.soscall.data.contacts.PhoneContact
 import com.imgurujeet.soscall.data.location.LocationBroadcastKeys
+import com.imgurujeet.soscall.presentation.components.ContactBox
+import com.imgurujeet.soscall.presentation.components.ContactPickerBottomSheet
 
 
+@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
-
 
 
     // Context required for registering broadcast receiver
@@ -63,6 +70,7 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
 
     // Whether contact picker is visible
     var showContactPicker by remember { mutableStateOf(false) }
+    var editable by rememberSaveable { mutableStateOf(false) }
 
     /**
      * BroadcastReceiver that listens for "LOCATION_UPDATE"
@@ -143,17 +151,38 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
             }
 
         }
+        var isHolding by remember { mutableStateOf(false) }
+        // Animate color change smoothly when holding
+        val buttonColor by animateColorAsState(
+            targetValue = if (isHolding) Color(0xFF480500) else Color(0xFFBE0B00),
+            label = "HoldColor"
+        )
         Button(
-            onClick = { viewModel.sendSOS(context)},
+            onClick = {},
             modifier = Modifier
                 .padding(horizontal = 20.dp, vertical = 12.dp)
-                .size(300.dp),
+                .size(300.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            isHolding = true
+                            val start = System.currentTimeMillis()
+                            val released = tryAwaitRelease()   // Wait until the user lifts finger
+                            val duration = System.currentTimeMillis() - start
+                            isHolding = false
+
+                            if (duration >= 3000) {
+                                viewModel.sendSOS(context)
+                            }
+                        }
+                    )
+                },
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFFBE0B00),
+                containerColor = buttonColor,
                 contentColor = Color.White,
-
             )
+
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -197,6 +226,7 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
             )
         }
 
+
         Column(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.Center
@@ -222,6 +252,10 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
                         fontWeight = FontWeight.Normal,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    ,
+                    modifier = Modifier.clickable {
+                        editable = !editable
+                    }
 
                 )
             }
@@ -233,10 +267,13 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
                 contacts.value.forEachIndexed { index, contact ->
                     ContactBox(
                         contact = contact,
-                        modifier = Modifier.clickable {
+                        onClick = {
                             showContactPicker = true
                             viewModel.selectedContactIndex = index
-                        }
+                        },
+                        onRemove = { viewModel.removeEmergencyContact(context, index) },
+                        editable = editable
+
                     )
                 }
 
@@ -254,103 +291,4 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
         }
     }
 
-}
-
-
-@Composable
-fun ContactBox(
-    contact: PhoneContact?,   // <-- nullable
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.padding(vertical = 12.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = CircleShape
-                )
-                .size(60.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = contact?.name?.firstOrNull()?.uppercase() ?: "+",
-                style = TextStyle(
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-                ),
-            )
-        }
-
-        Text(
-            text = contact?.name?.trim().ifNullOrBlank { "Add Contact" },
-            style = TextStyle(
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-            ),
-            modifier = Modifier.padding(vertical = 10.dp)
-        )
-    }
-}
-
-// small extension helper if you want:
-private inline fun String?.ifNullOrBlank(default: () -> String): String =
-    if (this.isNullOrBlank()) default() else this
-
-
-
-@Composable
-fun ContactPickerBottomSheet(
-    context: Context,
-    viewModel: HomeViewModel,
-    onDismiss: () -> Unit
-) {
-    val allContacts = remember { viewModel.getDeviceContacts(context) }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.background,
-        tonalElevation = 4.dp
-    ) {
-
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Text(
-                "Select Contact",
-                style = MaterialTheme.typography.titleLarge
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            LazyColumn {
-                items(allContacts) { c ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.assignEmergencyContact(context, c)
-                                onDismiss()
-                            }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = c.name,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = c.phone
-                        )
-                    }
-                }
-            }
-        }
-    }
 }

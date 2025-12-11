@@ -19,6 +19,8 @@ class HomeViewModel : ViewModel() {
 
     private val repo = PhoneContactRepository()
     var selectedContactIndex: Int? = null
+    private val EMPTY_CONTACT = PhoneContact("", "")
+
 
     private val _locationState = MutableStateFlow<LocationData?>(null)
     val locationState = _locationState.asStateFlow()
@@ -65,6 +67,28 @@ class HomeViewModel : ViewModel() {
 
         println("DEBUG: Saved contacts: $current")
     }
+
+
+    //delete saved contacts
+    fun removeEmergencyContact(context: Context, index: Int) {
+        val current = _emergencyContactsState.value.toMutableList()
+
+        // Ensure the index is valid
+        if (index !in current.indices) return
+
+        // Remove the contact
+        current[index] = EMPTY_CONTACT
+
+
+        // Update state
+        _emergencyContactsState.value = current
+
+        // Persist to repository
+        repo.saveEmergencyContacts(context, current)
+
+        println("DEBUG: Removed contact at index $index. Updated list: $current")
+    }
+
 
 
     // send SOS message
