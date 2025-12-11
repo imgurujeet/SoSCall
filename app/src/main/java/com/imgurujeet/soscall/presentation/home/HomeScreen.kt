@@ -6,6 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -44,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -54,10 +59,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import com.imgurujeet.soscall.MainActivity
 import com.imgurujeet.soscall.data.contacts.PhoneContact
 import com.imgurujeet.soscall.data.location.LocationBroadcastKeys
 import com.imgurujeet.soscall.presentation.components.ContactBox
 import com.imgurujeet.soscall.presentation.components.ContactPickerBottomSheet
+import kotlinx.coroutines.delay
 
 
 @RequiresApi(Build.VERSION_CODES.O)
@@ -67,6 +74,7 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
 
     // Context required for registering broadcast receiver
     val context = LocalContext.current
+    val activity = context as MainActivity
 
     // Whether contact picker is visible
     var showContactPicker by remember { mutableStateOf(false) }
@@ -152,59 +160,72 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
 
         }
         var isHolding by remember { mutableStateOf(false) }
+        var countdown by remember { mutableStateOf(3) }
+        // countdown logic
+        LaunchedEffect(isHolding) {
+            if (isHolding) {
+                countdown = 3
+                for (i in 3 downTo 1) {
+                    countdown = i
+                    delay(1000)
+                }
+                // still holding after 3 sec?
+                if (isHolding) {
+                    viewModel.sendSOS(context)
+                    Toast.makeText(context, "Sending SOS...", Toast.LENGTH_SHORT).show()
+                }
+                // reset UI AFTER sending
+                isHolding = false
+            }
+        }
+
         // Animate color change smoothly when holding
         val buttonColor by animateColorAsState(
             targetValue = if (isHolding) Color(0xFF480500) else Color(0xFFBE0B00),
             label = "HoldColor"
         )
-        Button(
-            onClick = {},
+
+        Box(
             modifier = Modifier
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .size(300.dp)
+                .clip(CircleShape)
+                .background(buttonColor)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onPress = {
                             isHolding = true
-                            val start = System.currentTimeMillis()
-                            val released = tryAwaitRelease()   // Wait until the user lifts finger
-                            val duration = System.currentTimeMillis() - start
-                            isHolding = false
+                            tryAwaitRelease()
 
-                            if (duration >= 3000) {
-                                viewModel.sendSOS(context)
+                            // released early → reset
+                            if (isHolding) {
+                                isHolding = false
                             }
                         }
                     )
                 },
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = buttonColor,
-                contentColor = Color.White,
-            )
-
+            contentAlignment = Alignment.Center
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    "SOS",
+                    if (isHolding) "$countdown" else "SOS",
                     style = TextStyle(
                         fontSize = 72.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    ),
+                        color = if(isHolding) Color.White.copy(alpha = 0.8f) else Color.White
+                    )
                 )
                 Text(
-                    "TAP FOR HELP",
+                    if (isHolding) "Keep Holding..." else "HOLD FOR HELP",
                     style = TextStyle(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Normal,
-                        color = Color.White.copy(alpha = 0.8f)
-                    ),
+                        color = if(isHolding) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f)
+                    )
                 )
-
             }
         }
 
@@ -268,8 +289,13 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
                     ContactBox(
                         contact = contact,
                         onClick = {
-                            showContactPicker = true
-                            viewModel.selectedContactIndex = index
+                            if(activity.hasContactPermission()){
+                                showContactPicker = true
+                                viewModel.selectedContactIndex = index
+                            }
+                            else {  activity.requestContactPermission()
+                            }
+
                         },
                         onRemove = { viewModel.removeEmergencyContact(context, index) },
                         editable = editable
@@ -282,7 +308,8 @@ fun HomeScreen(modifier: Modifier, viewModel: HomeViewModel) {
 
 
     }
-    if (showContactPicker) {
+    if (showContactPicker ) {
+
         ContactPickerBottomSheet(
             context = context,
             viewModel = viewModel

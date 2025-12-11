@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import com.imgurujeet.soscall.data.contacts.EmergencyContactsStorage
 import com.imgurujeet.soscall.data.contacts.PhoneContact
@@ -152,6 +153,7 @@ class HomeViewModel : ViewModel() {
                         null
                     )
                     println("SMS Sent → $sanitized")
+                    Toast.makeText(context, "SMS Sent", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     println("SMS Failed → $sanitized")
                     e.printStackTrace()

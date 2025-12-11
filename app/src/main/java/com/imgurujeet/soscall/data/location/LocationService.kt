@@ -162,12 +162,30 @@ class LocationService : Service() {
      * that the device location is being actively tracked.
      */
     private fun startForegroundNotification() {
-        startForeground(1, buildNotification(null, null))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                1,
+                buildNotification(null, null),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            )
+        } else {
+            startForeground(1, buildNotification(null, null))
+        }
     }
 
+
     private fun updateNotification(lat: Double, lon: Double) {
-        startForeground(1, buildNotification(lat, lon))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                1,
+                buildNotification(lat, lon),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            )
+        } else {
+            startForeground(1, buildNotification(lat, lon))
+        }
     }
+
 
     private fun buildNotification(lat: Double?, lon: Double?): Notification {
 

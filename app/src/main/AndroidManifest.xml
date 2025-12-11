@@ -38,7 +38,6 @@
         </activity>
         <service android:name=".data.location.LocationService"
             android:exported="false"
-            android:enabled="true"
             android:foregroundServiceType="location"
             />
 
